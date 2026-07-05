@@ -14,6 +14,12 @@ from .deepinfra import (
     DeepInfraConversationalTask,
     DeepInfraTextGenerationTask,
 )
+from .ecohash import (
+    EcohashAutomaticSpeechRecognitionTask,
+    EcohashConversationalTask,
+    EcohashFeatureExtractionTask,
+    EcohashTextToSpeechTask,
+)
 from .fal_ai import (
     FalAIAutomaticSpeechRecognitionTask,
     FalAIImageSegmentationTask,
@@ -70,6 +76,7 @@ PROVIDER_T = Literal[
     "cerebras",
     "cohere",
     "deepinfra",
+    "ecohash",
     "fal-ai",
     "featherless-ai",
     "fireworks-ai",
@@ -102,6 +109,12 @@ PROVIDERS: dict[PROVIDER_T, dict[str, TaskProviderHelper]] = {
         "automatic-speech-recognition": DeepInfraAutomaticSpeechRecognitionTask(),
         "conversational": DeepInfraConversationalTask(),
         "text-generation": DeepInfraTextGenerationTask(),
+    },
+    "ecohash": {
+        "automatic-speech-recognition": EcohashAutomaticSpeechRecognitionTask(),
+        "conversational": EcohashConversationalTask(),
+        "feature-extraction": EcohashFeatureExtractionTask(),
+        "text-to-speech": EcohashTextToSpeechTask(),
     },
     "fal-ai": {
         "automatic-speech-recognition": FalAIAutomaticSpeechRecognitionTask(),

@@ -18,6 +18,12 @@ from huggingface_hub.inference._providers._common import (
 )
 from huggingface_hub.inference._providers.cohere import CohereConversationalTask
 from huggingface_hub.inference._providers.deepinfra import DeepInfraAutomaticSpeechRecognitionTask
+from huggingface_hub.inference._providers.ecohash import (
+    EcohashAutomaticSpeechRecognitionTask,
+    EcohashConversationalTask,
+    EcohashFeatureExtractionTask,
+    EcohashTextToSpeechTask,
+)
 from huggingface_hub.inference._providers.fal_ai import (
     _POLLING_INTERVAL,
     FalAIAutomaticSpeechRecognitionTask,
@@ -340,6 +346,82 @@ class TestDeepInfraProvider:
         assert helper.get_response(
             {"text": "Hello world", "segments": [{"text": "Hello world", "start": 0.0, "end": 1.5}]}
         ) == {"text": "Hello world", "chunks": [{"text": "Hello world", "timestamp": [0.0, 1.5]}]}
+
+        with pytest.raises(ValueError):
+            helper.get_response({"text": 123})
+
+
+class TestEcohashProvider:
+    def test_prepare_url_conversational(self):
+        helper = EcohashConversationalTask()
+        assert helper.task == "conversational"
+        url = helper._prepare_url("ecohash_token", "username/repo_name")
+        assert url == "https://api.ecohash.com/v1/chat/completions"
+
+    def test_feature_extraction(self):
+        helper = EcohashFeatureExtractionTask()
+        assert helper._prepare_route("model", "key") == "/v1/embeddings"
+        payload = helper._prepare_payload_as_dict(
+            "This is a test",
+            {},
+            InferenceProviderMapping(
+                provider="ecohash",
+                hf_model_id="my-org/my-embedding-model",
+                providerId="my-embedding-model",
+                task="feature-extraction",
+                status="live",
+            ),
+        )
+        assert payload == {"input": "This is a test", "model": "my-embedding-model"}
+        response = helper.get_response({"data": [{"embedding": [0.1, 0.2]}, {"embedding": [0.3, 0.4]}]})
+        assert response == [[0.1, 0.2], [0.3, 0.4]]
+
+    def test_text_to_speech(self):
+        helper = EcohashTextToSpeechTask()
+        assert helper._prepare_route("model", "key") == "/v1/audio/speech"
+        payload = helper._prepare_payload_as_dict(
+            "Hello world",
+            {"voice": "alloy"},
+            InferenceProviderMapping(
+                provider="ecohash",
+                hf_model_id="my-org/my-tts-model",
+                providerId="my-tts-model",
+                task="text-to-speech",
+                status="live",
+            ),
+        )
+        assert payload == {"input": "Hello world", "voice": "alloy", "model": "my-tts-model"}
+        assert helper.get_response(b"audio-bytes") == b"audio-bytes"
+        with pytest.raises(ValueError):
+            helper.get_response({"not": "bytes"})
+
+    def test_automatic_speech_recognition_payload(self):
+        helper = EcohashAutomaticSpeechRecognitionTask()
+        assert helper._prepare_route("model", "key") == "/v1/audio/transcriptions"
+        data = helper._prepare_payload_as_bytes(
+            b"fake audio bytes",
+            {},
+            InferenceProviderMapping(
+                provider="ecohash",
+                hf_model_id="my-org/my-asr-model",
+                providerId="my-asr-model",
+                task="automatic-speech-recognition",
+                status="live",
+            ),
+            None,
+        )
+        assert data.mime_type.startswith("multipart/form-data; boundary=")
+        assert b'name="file"' in data
+        assert b"fake audio bytes" in data
+        assert b'name="model"' in data
+        assert b"my-asr-model" in data
+
+    def test_automatic_speech_recognition_response(self):
+        helper = EcohashAutomaticSpeechRecognitionTask()
+        assert helper.get_response({"text": "hello world"}) == {"text": "hello world"}
+        assert helper.get_response(
+            {"text": "hello world", "segments": [{"text": "hello world", "start": 0.0, "end": 1.2}]}
+        ) == {"text": "hello world", "chunks": [{"text": "hello world", "timestamp": [0.0, 1.2]}]}
 
         with pytest.raises(ValueError):
             helper.get_response({"text": 123})
