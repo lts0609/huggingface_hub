@@ -1,3 +1,6 @@
+import json
+import mimetypes
+import uuid
 from functools import lru_cache
 from typing import Any, overload
 
@@ -60,6 +63,38 @@ def filter_none(obj: dict[str, Any] | list[Any]) -> dict[str, Any] | list[Any]:
         return [filter_none(v) if isinstance(v, (dict, list)) else v for v in obj]
 
     raise ValueError(f"Expected dict or list, got {type(obj)}")
+
+
+def _form_field_value(value: Any) -> str:
+    if isinstance(value, str):
+        return value
+    if isinstance(value, bool):  # bool before int: bool is an int subclass
+        return "true" if value else "false"
+    if isinstance(value, (int, float)):
+        return str(value)
+    return json.dumps(value)
+
+
+def _encode_multipart(audio: MimeBytes, fields: dict[str, Any]) -> tuple[bytes, str]:
+    boundary = uuid.uuid4().hex
+    # Fall back to .wav when the MIME type is unknown: transcription servers sniff the format from the filename.
+    filename = "audio" + (mimetypes.guess_extension(audio.mime_type or "") or ".wav")
+    lines: list[bytes] = [
+        f"--{boundary}".encode(),
+        f'Content-Disposition: form-data; name="file"; filename="{filename}"'.encode(),
+        f"Content-Type: {audio.mime_type or 'application/octet-stream'}".encode(),
+        b"",
+        bytes(audio),
+    ]
+    for key, value in fields.items():
+        lines += [
+            f"--{boundary}".encode(),
+            f'Content-Disposition: form-data; name="{key}"'.encode(),
+            b"",
+            _form_field_value(value).encode(),
+        ]
+    lines += [f"--{boundary}--".encode(), b""]
+    return b"\r\n".join(lines), f"multipart/form-data; boundary={boundary}"
 
 
 class TaskProviderHelper:
